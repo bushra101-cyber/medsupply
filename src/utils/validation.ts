@@ -117,7 +117,6 @@ export function sanitizeStoredState(
   }
 
   const facilityIds = new Set(fallbackSeed.facilities.map((f) => f.id));
-  const medicineIds = new Set(fallbackSeed.medicines.map((m) => m.id));
 
   // Ensure canonical facilities & medicines remain structurally valid
   const facilities =
