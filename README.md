@@ -6,36 +6,6 @@ MedSupply is a calm, human-centered healthcare medicine supply platform built fo
 
 ---
 
-## Quick Start (Open the Website Locally)
-
-### Prerequisites
-
-- **Node.js** 18+ (tested with Node 24)
-- **npm** 9+
-
-### Run Locally
-
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/bushra101-cyber/medsupply.git
-   cd medsupply
-   ```
-
-2. **Install dependencies**
-   ```bash
-   npm install
-   ```
-
-3. **Start the development server**
-   ```bash
-   npm run dev
-   ```
-
-4. **Open in your browser**
-   Visit the local URL printed in your terminal (typically `http://localhost:5173`).
-
----
-
 ## Available Scripts
 
 | Command | Description |
