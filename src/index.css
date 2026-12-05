@@ -11,7 +11,7 @@
   --color-amber-warm: #E9B96E;
   --color-coral-muted: #D97777;
   --color-ink: #293B32;
-  --color-ink-secondary: #64756B;
+  --color-ink-secondary: #53655B;
   --color-card: #FFFFFF;
   --color-border: #E3EAE4;
 }
@@ -27,6 +27,11 @@
   button,
   [role="button"] {
     cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid #24543F;
+    outline-offset: 2px;
   }
 }
 

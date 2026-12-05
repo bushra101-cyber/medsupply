@@ -10,7 +10,8 @@ import {
   StockHealthStatus,
   TransferProposal,
 } from '../types/supply';
-import { addDaysISO, diffDaysISO, formatShortDate, pairKey } from '../utils/dateUtils';
+import { addDaysISO, diffDaysISO, formatShortDate, isValidISODate, pairKey } from '../utils/dateUtils';
+import { toFiniteNonNegative } from '../utils/validation';
 
 export function computeConsumptionStats(history: ConsumptionDay[]): {
   avgDaily: number;
@@ -18,11 +19,22 @@ export function computeConsumptionStats(history: ConsumptionDay[]): {
   prior7Avg: number;
   trend: 'rising' | 'steady' | 'easing';
 } {
-  if (!history || history.length === 0) {
+  if (!Array.isArray(history) || history.length === 0) {
     return { avgDaily: 0, recent7Avg: 0, prior7Avg: 0, trend: 'steady' };
   }
 
-  const sorted = [...history].sort((a, b) => a.date.localeCompare(b.date));
+  const validDays = history
+    .filter((d) => d && isValidISODate(d.date))
+    .map((d) => ({
+      date: d.date,
+      units: toFiniteNonNegative(d.units, 0),
+    }));
+
+  if (validDays.length === 0) {
+    return { avgDaily: 0, recent7Avg: 0, prior7Avg: 0, trend: 'steady' };
+  }
+
+  const sorted = validDays.sort((a, b) => a.date.localeCompare(b.date));
   const recent7 = sorted.slice(-7);
   const prior7 = sorted.slice(-14, -7);
 
@@ -56,18 +68,23 @@ export function computeInventorySummaries(
   state: MedSupplyState,
   todayISO: string
 ): InventoryItemSummary[] {
+  const safeToday = isValidISODate(todayISO) ? todayISO : addDaysISO('', 0);
   const summaries: InventoryItemSummary[] = [];
 
   for (const facility of state.facilities) {
     for (const medicine of state.medicines) {
       const key = pairKey(facility.id, medicine.id);
       const rule = state.rules[key];
-      const safetyStock = rule?.safetyStock ?? 30;
+      const safetyStock = Math.round(toFiniteNonNegative(rule?.safetyStock, 30));
       const history = state.consumptionHistory[key] ?? [];
       const stats = computeConsumptionStats(history);
 
       const pairBatches = state.batches.filter(
-        (b) => b.facilityId === facility.id && b.medicineId === medicine.id && b.quantity > 0
+        (b) =>
+          b.facilityId === facility.id &&
+          b.medicineId === medicine.id &&
+          Number.isFinite(b.quantity) &&
+          b.quantity > 0
       );
 
       let usableStock = 0;
@@ -76,7 +93,10 @@ export function computeInventorySummaries(
       let nearExpiryStock = 0;
 
       const enrichedRaw = pairBatches.map((batch) => {
-        const daysUntilExpiry = diffDaysISO(todayISO, batch.expiryDate);
+        const cleanQty = Math.round(toFiniteNonNegative(batch.quantity, 0));
+        const rawDiff = diffDaysISO(safeToday, batch.expiryDate);
+        // Treat invalid expiry dates as expired/unusable so they never enter usable stock
+        const daysUntilExpiry = rawDiff === null ? -1 : rawDiff;
         const isExpired = daysUntilExpiry <= 0;
         const isNearExpiry =
           !isExpired &&
@@ -84,18 +104,19 @@ export function computeInventorySummaries(
           daysUntilExpiry <= state.settings.nearExpiryWarningDays;
 
         if (batch.quarantined) {
-          quarantinedStock += batch.quantity;
+          quarantinedStock += cleanQty;
         } else if (isExpired) {
-          expiredStock += batch.quantity;
+          expiredStock += cleanQty;
         } else {
-          usableStock += batch.quantity;
+          usableStock += cleanQty;
           if (isNearExpiry) {
-            nearExpiryStock += batch.quantity;
+            nearExpiryStock += cleanQty;
           }
         }
 
         return {
           ...batch,
+          quantity: cleanQty,
           daysUntilExpiry,
           isExpired,
           isNearExpiry,
@@ -120,7 +141,7 @@ export function computeInventorySummaries(
             po.medicineId === medicine.id &&
             po.status === 'ordered'
         )
-        .reduce((sum, po) => sum + po.quantity, 0);
+        .reduce((sum, po) => sum + toFiniteNonNegative(po.quantity, 0), 0);
 
       const incomingFromTransfers = state.transfers
         .filter(
@@ -129,15 +150,15 @@ export function computeInventorySummaries(
             t.medicineId === medicine.id &&
             (t.status === 'approved' || t.status === 'in_transit')
         )
-        .reduce((sum, t) => sum + t.quantity, 0);
+        .reduce((sum, t) => sum + toFiniteNonNegative(t.quantity, 0), 0);
 
-      const incomingStock = incomingFromPOs + incomingFromTransfers;
+      const incomingStock = Math.round(incomingFromPOs + incomingFromTransfers);
 
       const daysRemaining =
         stats.avgDaily > 0 ? Math.max(0, Math.round((usableStock / stats.avgDaily) * 10) / 10) : null;
 
       const projectedStockoutDate =
-        daysRemaining !== null ? addDaysISO(todayISO, Math.floor(daysRemaining)) : null;
+        daysRemaining !== null ? addDaysISO(safeToday, Math.floor(daysRemaining)) : null;
 
       const earliestUsable = activeSorted[0];
       const earliestUsableExpiryDate = earliestUsable ? earliestUsable.expiryDate : null;
@@ -524,26 +545,37 @@ export function generateProcurementSuggestions(
   const suggestions: ProcurementSuggestion[] = [];
 
   for (const item of summaries) {
-    const leadTimeDays = item.medicine.supplierLeadDays;
-    const targetCoverDays = state.settings.targetCoverDays;
-    const leadTimeDemand = item.avgDailyConsumption * leadTimeDays;
-    const coverDemand = item.avgDailyConsumption * targetCoverDays;
+    const leadTimeDays = toFiniteNonNegative(item.medicine.supplierLeadDays, 4);
+    const targetCoverDays = Math.max(1, toFiniteNonNegative(state.settings.targetCoverDays, 30));
+    const avgDaily = toFiniteNonNegative(item.avgDailyConsumption, 0);
+    const safetyStock = toFiniteNonNegative(item.safetyStock, 0);
+    const currentStock = toFiniteNonNegative(item.usableStock, 0);
+    const incomingOrders = toFiniteNonNegative(item.incomingStock, 0);
+
+    // Do not suggest orders if there is zero demand AND zero safety reserve requirement
+    if (avgDaily <= 0 && safetyStock <= 0) continue;
+
+    const leadTimeDemand = avgDaily * leadTimeDays;
+    const coverDemand = avgDaily * targetCoverDays;
 
     const targetStockLevel = Math.max(
-      Math.ceil(item.safetyStock + leadTimeDemand),
+      Math.ceil(safetyStock + leadTimeDemand),
       Math.ceil(coverDemand + leadTimeDemand)
     );
 
     // Account for incoming orders AND approved/in-transit transfers (already included in item.incomingStock)
-    const effectivePosition = item.usableStock + item.incomingStock;
+    const effectivePosition = currentStock + incomingOrders;
 
-    // Reorder trigger: effective stock covers less than safety stock + lead time demand (or <= 12 days)
+    // Reorder trigger: effective stock covers less than safety stock + lead time demand (or <= leadTime + 7 days)
     const reorderPoint = Math.max(
-      item.safetyStock + leadTimeDemand * 0.8,
-      item.avgDailyConsumption * (leadTimeDays + 7)
+      safetyStock + leadTimeDemand * 0.8,
+      avgDaily * (leadTimeDays + 7)
     );
 
     if (effectivePosition > reorderPoint) continue;
+
+    const rawNeeded = targetStockLevel - effectivePosition;
+    if (rawNeeded <= 0) continue;
 
     // Check if there's an unapproved transfer proposal already addressing an immediate emergency;
     // still suggest procurement if network replenishment is needed, but factor clarity into explanation.
@@ -551,9 +583,9 @@ export function generateProcurementSuggestions(
       (p) => p.medicine.id === item.medicine.id && p.toFacility.id === item.facility.id
     );
 
-    const rawNeeded = targetStockLevel - effectivePosition;
     const suggestedQuantity = Math.max(10, Math.ceil(rawNeeded / 10) * 10);
-    const estimatedCost = Math.round(suggestedQuantity * item.medicine.unitCost * 100) / 100;
+    const unitCost = toFiniteNonNegative(item.medicine.unitCost, 0);
+    const estimatedCost = Math.round(suggestedQuantity * unitCost * 100) / 100;
 
     const urgency: 'critical' | 'recommended' =
       item.status === 'critical' || (item.daysRemaining !== null && item.daysRemaining <= leadTimeDays + 2)

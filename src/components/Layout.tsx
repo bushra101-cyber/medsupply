@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeftRight,
   Boxes,
@@ -41,6 +41,15 @@ export const Layout: React.FC<LayoutProps> = ({
 }) => {
   const { state, proposals, procurementSuggestions, toast, dismissToast } = useMedSupply();
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [mobileOpen]);
 
   const navItems: Array<{
     id: NavPage;
@@ -93,7 +102,7 @@ export const Layout: React.FC<LayoutProps> = ({
           </div>
           <div className="min-w-0">
             <p className="text-base font-semibold tracking-tight text-[#24543F]">MedSupply</p>
-            <p className="truncate text-[11px] text-[#64756B]">Medicine Supply Network</p>
+            <p className="truncate text-[11px] text-[#4A5C52]">Medicine Supply Network</p>
           </div>
         </div>
 
@@ -106,21 +115,24 @@ export const Layout: React.FC<LayoutProps> = ({
               <button
                 key={item.id}
                 type="button"
+                aria-current={isActive ? 'page' : undefined}
                 onClick={() => handleSelect(item.id)}
                 className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                   isActive
-                    ? 'bg-[#477B61] text-white shadow-xs'
+                    ? 'bg-[#24543F] text-white shadow-xs'
                     : 'text-[#293B32] hover:bg-[#DCECEB]/80 hover:text-[#24543F]'
                 }`}
               >
                 <span className="flex items-center gap-2.5">
                   <Icon
+                    aria-hidden="true"
                     className={`h-4 w-4 ${isActive ? 'text-white' : 'text-[#477B61]'}`}
                   />
                   {item.label}
                 </span>
                 {item.badge !== undefined && (
                   <span
+                    aria-label={`${item.badge} pending`}
                     className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                       isActive
                         ? 'bg-white/20 text-white'
@@ -146,7 +158,7 @@ export const Layout: React.FC<LayoutProps> = ({
           }}
           className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-[#293B32] hover:bg-[#DCECEB]/80 hover:text-[#24543F] transition-colors"
         >
-          <Settings className="h-4 w-4 text-[#477B61]" />
+          <Settings className="h-4 w-4 text-[#477B61]" aria-hidden="true" />
           Settings
         </button>
 
@@ -156,20 +168,21 @@ export const Layout: React.FC<LayoutProps> = ({
             onOpenProfile();
             setMobileOpen(false);
           }}
-          className="flex w-full items-center gap-2.5 rounded-lg bg-white/80 px-3 py-2.5 text-left border border-[#D4E2D8] hover:bg-white transition-colors"
+          aria-label={`Open profile for ${state.profile.name}`}
+          className="flex w-full items-center gap-2.5 rounded-lg bg-white/85 px-3 py-2.5 text-left border border-[#D4E2D8] hover:bg-white transition-colors"
         >
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#DCECEB] text-[#24543F]">
-            <User className="h-4 w-4" />
+            <User className="h-4 w-4" aria-hidden="true" />
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-xs font-semibold text-[#293B32]">
               {state.profile.name}
             </p>
-            <p className="truncate text-[11px] text-[#64756B]">{state.profile.role}</p>
+            <p className="truncate text-[11px] text-[#4A5C52]">{state.profile.role}</p>
           </div>
         </button>
 
-        <p className="px-2 pt-1 text-[11px] leading-snug text-[#64756B]">
+        <p className="px-2 pt-1 text-[11px] leading-snug text-[#4A5C52]">
           Smarter medicine distribution. Healthier communities.
         </p>
       </div>
@@ -179,16 +192,22 @@ export const Layout: React.FC<LayoutProps> = ({
   return (
     <div className="min-h-screen bg-[#F7FAF7] text-[#293B32] flex">
       {/* Desktop compact left sidebar */}
-      <aside className="hidden lg:block lg:w-60 lg:shrink-0">
+      <aside className="hidden lg:block lg:w-60 lg:shrink-0" aria-label="Primary sidebar">
         <div className="sticky top-0 h-screen">{sidebarContent}</div>
       </aside>
 
       {/* Mobile navigation drawer */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
+        <div
+          className="fixed inset-0 z-50 flex lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Mobile navigation"
+        >
           <div
             className="fixed inset-0 bg-[#24543F]/25"
             onClick={() => setMobileOpen(false)}
+            aria-hidden="true"
           />
           <div className="relative z-10 w-64 max-w-[80vw] h-full">{sidebarContent}</div>
         </div>
@@ -203,9 +222,10 @@ export const Layout: React.FC<LayoutProps> = ({
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-label="Open navigation menu"
+              aria-expanded={mobileOpen}
               className="rounded-lg p-1.5 text-[#24543F] hover:bg-[#DCECEB]"
             >
-              <Menu className="h-5 w-5" />
+              <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
             <span className="text-base font-semibold text-[#24543F]">MedSupply</span>
           </div>
@@ -214,7 +234,7 @@ export const Layout: React.FC<LayoutProps> = ({
             onClick={onOpenProfile}
             className="flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-xs font-medium text-[#293B32] border border-[#D4E2D8]"
           >
-            <User className="h-3.5 w-3.5 text-[#477B61]" />
+            <User className="h-3.5 w-3.5 text-[#477B61]" aria-hidden="true" />
             Profile
           </button>
         </header>
@@ -224,27 +244,37 @@ export const Layout: React.FC<LayoutProps> = ({
         </main>
       </div>
 
-      {/* Gentle toast notification */}
+      {/* Gentle accessible toast notification */}
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 max-w-sm">
+        <div
+          className="fixed bottom-5 right-5 z-50 max-w-sm"
+          role="status"
+          aria-live="polite"
+        >
           <div className="flex items-start gap-3 rounded-xl border border-[#D2E2D6] bg-white px-4 py-3 shadow-md">
             {toast.tone === 'success' && (
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#477B61]" />
+              <CheckCircle2
+                className="mt-0.5 h-4 w-4 shrink-0 text-[#477B61]"
+                aria-hidden="true"
+              />
             )}
             {toast.tone === 'info' && (
-              <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#477B61]" />
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#477B61]" aria-hidden="true" />
             )}
             {toast.tone === 'warning' && (
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#E9B96E]" />
+              <AlertTriangle
+                className="mt-0.5 h-4 w-4 shrink-0 text-[#C48B2E]"
+                aria-hidden="true"
+              />
             )}
             <p className="text-sm text-[#293B32]">{toast.message}</p>
             <button
               type="button"
               onClick={dismissToast}
               aria-label="Dismiss message"
-              className="text-[#64756B] hover:text-[#293B32]"
+              className="text-[#53655B] hover:text-[#293B32]"
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         </div>
